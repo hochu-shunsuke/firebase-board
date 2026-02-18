@@ -1,0 +1,38 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /posts/{postId} {
+      allow read: if true;
+      allow create: if request.auth != null
+                    && request.resource.data.authorId == request.auth.uid;
+      
+      // 更新許可条件:
+      // 1. 本人が自分の投稿を編集
+      // 2. 任意のユーザーが likeCount だけを変更 (transaction用)
+      allow update: if request.auth != null 
+                    && (
+                      resource.data.authorId == request.auth.uid 
+                      || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likeCount'])
+                    );
+
+      allow delete: if request.auth != null
+                    && resource.data.authorId == request.auth.uid;
+
+      // コメント用サブコレクション
+      match /comments/{commentId} {
+        allow read: if true;
+        allow create: if request.auth != null;
+        allow delete: if request.auth != null 
+                      && resource.data.authorId == request.auth.uid;
+      }
+
+      // いいね用サブコレクション (posts/{postId}/likes/{userId})
+      match /likes/{userId} {
+        allow read: if true;
+        // 自分のIDのドキュメントのみ作成・削除可能
+        allow create, delete: if request.auth != null && request.auth.uid == userId;
+      }
+    }
+  }
+}
